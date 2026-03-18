@@ -15,7 +15,7 @@ from agents.math_agent import create_math_agent
 from agents.history_agent import create_history_agent
 from agents.english_agent import create_english_agent
 from agents.escalation_agent import create_escalation_agent
-from agents.clients import create_openai_client, create_anthropic_client
+from agents.clients import create_openai_client
 
 from middleware.guardrail import ModerationGuardrailMiddleware
 from middleware.semantic_cache import SemanticCacheMiddleware
@@ -40,31 +40,20 @@ async def lifespan(app: FastAPI):
     logger.info("Starting up Student Tutor Agent Framework PoC...")
     
     try:
-        # Create clients
+        # Create clients — all OpenAI (Anthropic SDK incompatible with MAF RC4)
         openai_client = create_openai_client()
-        anthropic_client = create_anthropic_client()
-        
+
         # Create middleware
         guardrail = ModerationGuardrailMiddleware()
         cache_enabled = os.getenv("SEMANTIC_CACHE_ENABLED", "true").lower() == "true"
         semantic_cache = SemanticCacheMiddleware(enabled=cache_enabled)
-        
-        # Create agents with middleware
-        triage = create_triage_agent(anthropic_client)
-        # Attach middleware to triage
-        triage.middleware = [guardrail]
-        
-        math_agent = create_math_agent(openai_client)
-        math_agent.middleware = [guardrail, semantic_cache]
-        
-        history_agent = create_history_agent(openai_client)
-        history_agent.middleware = [guardrail, semantic_cache]
-        
-        english_agent = create_english_agent(openai_client)
-        english_agent.middleware = [guardrail, semantic_cache]
-        
-        escalation_agent = create_escalation_agent(anthropic_client)
-        escalation_agent.middleware = [guardrail]
+
+        # Create agents — middleware passed at construction (MAF pattern)
+        triage = create_triage_agent(openai_client, middleware=[guardrail])
+        math_agent = create_math_agent(openai_client, middleware=[guardrail, semantic_cache])
+        history_agent = create_history_agent(openai_client, middleware=[guardrail, semantic_cache])
+        english_agent = create_english_agent(openai_client, middleware=[guardrail, semantic_cache])
+        escalation_agent = create_escalation_agent(openai_client, middleware=[guardrail])
         
         # Build workflow
         workflow = build_tutor_workflow(
@@ -119,8 +108,13 @@ async def start_session(request: dict):
 
 
 @app.post("/session/message")
-async def send_message(session_id: str, message: str):
+async def send_message(request: dict):
     """Send a message to an active session."""
+    session_id = request.get("session_id")
+    message = request.get("message")
+    if not session_id or not message:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail="session_id and message required")
     return await session.send_message(session_id, message)
 
 

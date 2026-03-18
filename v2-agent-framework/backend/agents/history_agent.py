@@ -35,7 +35,7 @@ acknowledge it and suggest they ask the triage agent to connect with another spe
 """
 
 
-def create_history_agent(client=None):
+def create_history_agent(client=None, middleware=None):
     """Create the history specialist agent."""
     if client is None:
         client = create_openai_client()
@@ -43,6 +43,6 @@ def create_history_agent(client=None):
     agent = client.as_agent(
         name="history_agent",
         instructions=HISTORY_INSTRUCTIONS,
-        model="gpt-4o",
+        middleware=middleware or [],
     )
     return agent

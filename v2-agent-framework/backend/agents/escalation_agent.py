@@ -4,7 +4,7 @@ For PoC: returns escalation response (no real WebSocket to teacher yet).
 """
 import logging
 from datetime import datetime
-from .clients import create_anthropic_client
+from .clients import create_openai_client
 
 logger = logging.getLogger(__name__)
 
@@ -27,15 +27,15 @@ A human teacher is always available and will respond to escalations.
 """
 
 
-def create_escalation_agent(client=None):
+def create_escalation_agent(client=None, middleware=None):
     """Create the escalation agent."""
     if client is None:
-        client = create_anthropic_client()
+        client = create_openai_client()
     
     agent = client.as_agent(
         name="escalation_agent",
         instructions=ESCALATION_INSTRUCTIONS,
-        model="claude-opus-4-1-20250805",
+        middleware=middleware or [],
     )
     return agent
 

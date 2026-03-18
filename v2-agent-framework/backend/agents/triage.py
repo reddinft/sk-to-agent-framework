@@ -2,7 +2,7 @@
 Triage agent: Zero tools, pure routing.
 Routes student questions to appropriate specialists.
 """
-from .clients import create_anthropic_client
+from .clients import create_openai_client
 
 TRIAGE_INSTRUCTIONS = """You are a student support triage agent for a tutoring app.
 
@@ -26,14 +26,14 @@ Available agents (use handoff tools):
 """
 
 
-def create_triage_agent(client=None):
+def create_triage_agent(client=None, middleware=None):
     """Create the triage agent with zero tools."""
     if client is None:
-        client = create_anthropic_client()
-    
+        client = create_openai_client()
+
     agent = client.as_agent(
         name="triage_agent",
         instructions=TRIAGE_INSTRUCTIONS,
-        model="claude-opus-4-1-20250805",  # Use Opus for best routing
+        middleware=middleware or [],
     )
     return agent

@@ -37,7 +37,7 @@ acknowledge it and suggest they ask the triage agent to connect with another spe
 """
 
 
-def create_english_agent(client=None):
+def create_english_agent(client=None, middleware=None):
     """Create the English specialist agent."""
     if client is None:
         client = create_openai_client()
@@ -45,6 +45,6 @@ def create_english_agent(client=None):
     agent = client.as_agent(
         name="english_agent",
         instructions=ENGLISH_INSTRUCTIONS,
-        model="gpt-4o",
+        middleware=middleware or [],
     )
     return agent

@@ -32,7 +32,7 @@ acknowledge it and suggest they ask the triage agent to connect with another spe
 """
 
 
-def create_math_agent(client=None):
+def create_math_agent(client=None, middleware=None):
     """Create the math specialist agent."""
     if client is None:
         client = create_openai_client()
@@ -40,6 +40,6 @@ def create_math_agent(client=None):
     agent = client.as_agent(
         name="math_agent",
         instructions=MATH_INSTRUCTIONS,
-        model="gpt-4o",
+        middleware=middleware or [],
     )
     return agent

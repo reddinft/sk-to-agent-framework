@@ -3,7 +3,7 @@ Health check routes.
 """
 import logging
 from fastapi import APIRouter, Depends
-from qdrant_client.async_client import AsyncQdrantClient
+from qdrant_client import AsyncQdrantClient
 import os
 
 from models.session import HealthResponse
