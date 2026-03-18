@@ -8,7 +8,7 @@ from semantic_kernel import Kernel
 from semantic_kernel.agents import ChatCompletionAgent
 from semantic_kernel.connectors.ai.open_ai import OpenAIChatPromptExecutionSettings
 from semantic_kernel.connectors.ai.function_choice_behavior import FunctionChoiceBehavior
-from semantic_kernel.kernel_pydantic import KernelArguments
+from semantic_kernel.functions.kernel_arguments import KernelArguments
 
 
 ORCHESTRATOR_INSTRUCTIONS = """You are an AI tutoring orchestrator. Route student questions to the right specialist plugin.

@@ -1,153 +1,137 @@
-"""Session router for the student tutor."""
+"""Session router for the student tutor (Semantic Kernel v1)."""
 import uuid
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from models.session import AgentResponse, SessionState, Message
-from kernel import build_kernel
+from kernel.setup import build_kernel
 from agents.orchestrator import build_orchestrator
 from agents.classifier import ClassifierService
-from semantic_kernel.memory import SemanticTextMemory, VolatileMemoryStore
+from semantic_kernel.agents import ChatCompletionAgent, ChatHistoryAgentThread
 
 router = APIRouter(prefix="/session", tags=["session"])
 
 # In-memory session storage
 _sessions: dict[str, SessionState] = {}
+# Per-session SK threads (preserve conversation history)
+_threads: dict[str, ChatHistoryAgentThread] = {}
+# Shared kernel + orchestrator (built once at startup via lifespan in main.py)
+_kernel = None
+_orchestrator: ChatCompletionAgent | None = None
 _classifier = ClassifierService()
 
 
+def init_agents():
+    """Called from main.py lifespan to build kernel + orchestrator once."""
+    global _kernel, _orchestrator
+    _kernel = build_kernel()
+    _orchestrator = build_orchestrator(_kernel)
+
+
 class StartSessionRequest(BaseModel):
-    """Request to start a new session."""
     student_name: Optional[str] = Field(None, description="Student's name (optional)")
 
 
 class SendMessageRequest(BaseModel):
-    """Request to send a message in a session."""
-    message: str = Field(..., description="The student's message/question")
+    message: str = Field(..., min_length=1, description="The student's message/question")
 
 
 @router.post("/start")
 async def start_session(request: StartSessionRequest) -> dict:
-    """
-    Start a new tutoring session.
-    
-    Returns:
-        - session_id: Unique session identifier
-        - welcome: Welcome message from orchestrator
-    """
-    try:
-        # Create session
-        session_id = str(uuid.uuid4())
-        session = SessionState(session_id=session_id)
-        _sessions[session_id] = session
-        
-        # Build kernel and orchestrator
-        kernel = build_kernel()
-        orchestrator = build_orchestrator(kernel)
-        
-        # Generate welcome message
-        welcome_prompt = (
-            f"Welcome message for a student{f' named {request.student_name}' if request.student_name else ''}. "
-            "Be friendly and encouraging. Tell them you're here to help with math, history, and English."
-        )
-        
-        # Invoke orchestrator for welcome (without tools)
-        welcome_response = await orchestrator.invoke(
-            input=welcome_prompt,
-            kernel_arguments={}
-        )
-        
-        welcome_text = str(welcome_response.chat_history[-1].content) if welcome_response.chat_history else "Welcome!"
-        
-        # Store welcome in session
-        session.messages.append(Message(role="assistant", content=welcome_text))
-        
-        return {
-            "session_id": session_id,
-            "welcome": welcome_text
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to start session: {str(e)}")
+    """Start a new tutoring session and return a welcome message."""
+    if _orchestrator is None:
+        raise HTTPException(status_code=503, detail="Agents not initialised")
+
+    session_id = str(uuid.uuid4())
+    session = SessionState(session_id=session_id)
+    _sessions[session_id] = session
+
+    # Create a new SK thread for this session (holds ChatHistory)
+    thread = ChatHistoryAgentThread()
+    _threads[session_id] = thread
+
+    welcome_prompt = (
+        f"Briefly welcome {'student ' + request.student_name if request.student_name else 'the student'}. "
+        "Tell them you can help with math, history, and English. Keep it to 2 sentences."
+    )
+
+    response_item = await _orchestrator.get_response(
+        messages=welcome_prompt,
+        thread=thread,
+    )
+    welcome_text = str(response_item.message.content)
+
+    session.messages.append(Message(role="assistant", content=welcome_text))
+
+    return {"session_id": session_id, "welcome": welcome_text}
 
 
 @router.post("/{session_id}/message")
 async def send_message(session_id: str, request: SendMessageRequest) -> AgentResponse:
-    """
-    Send a message to the tutor.
-    
-    Args:
-        session_id: The session ID
-        request: Message content
-        
-    Returns:
-        AgentResponse with tutor's response and metadata
-    """
-    # Validate session
+    """Send a student message and get the tutor response."""
+    if _orchestrator is None:
+        raise HTTPException(status_code=503, detail="Agents not initialised")
     if session_id not in _sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     session = _sessions[session_id]
-    
-    try:
-        # Store student message
-        session.messages.append(Message(role="user", content=request.message))
-        
-        # Step 1: Classify the question
-        classification = await _classifier.classify(request.message)
-        category = classification.get("category")
-        
-        # Step 2: Build kernel and orchestrator
-        kernel = build_kernel()
-        orchestrator = build_orchestrator(kernel)
-        
-        # Step 3: Invoke orchestrator with message history
-        # (In a real implementation, format the message history for the orchestrator)
-        response = await orchestrator.invoke(input=request.message)
-        
-        response_text = str(response.chat_history[-1].content) if response.chat_history else "I'm not sure how to help with that."
-        
-        # Determine which plugin was likely invoked (heuristic based on category)
-        plugin_invoked = None
-        if category == "MATH":
-            plugin_invoked = "math.solve_math"
-        elif category == "HISTORY":
-            plugin_invoked = "history.answer_question"
-        elif category == "ENGLISH":
-            plugin_invoked = "english.help_writing"
-        
-        # Check if guardrail was triggered (heuristic: if response contains escalation language)
-        guardrail_triggered = "escalation" in response_text.lower() or "alert" in response_text.lower()
-        
-        # Store response
-        session.messages.append(Message(role="assistant", content=response_text))
-        session.updated_at = datetime.utcnow()
-        session.current_plugin = plugin_invoked
-        
-        return AgentResponse(
-            session_id=session_id,
-            response=response_text,
-            plugin_invoked=plugin_invoked,
-            cache_hit=False,  # TODO: check cache_seed from orchestrator
-            guardrail_triggered=guardrail_triggered,
-            routing_method="sk-function-calling",
-            classifier_category=category
-        )
-    
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to process message: {str(e)}")
+    thread = _threads.get(session_id)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="Session thread not found")
+
+    # Persist student message
+    session.messages.append(Message(role="user", content=request.message))
+
+    # Step 1: Classify with separate Haiku classifier (SK pain point #1)
+    classification = await _classifier.classify(request.message)
+    category = classification.get("category", "UNKNOWN")
+
+    # Step 2: Route via SK orchestrator (function calling to plugins)
+    response_item = await _orchestrator.get_response(
+        messages=request.message,
+        thread=thread,
+    )
+    response_text = str(response_item.message.content)
+
+    # Derive metadata for UI display
+    plugin_invoked = {
+        "MATH": "math.solve_math",
+        "HISTORY": "history.answer_question",
+        "ENGLISH": "english.help_writing",
+        "ESCALATE": "escalation.alert_teacher",
+    }.get(category)
+
+    guardrail_triggered = any(
+        phrase in response_text.lower()
+        for phrase in ["alert", "escalat", "teacher has been", "inappropriate"]
+    )
+
+    # Persist assistant message
+    session.messages.append(Message(role="assistant", content=response_text))
+    session.updated_at = datetime.utcnow()
+    session.current_plugin = plugin_invoked
+
+    return AgentResponse(
+        session_id=session_id,
+        response=response_text,
+        plugin_invoked=plugin_invoked,
+        cache_hit=False,
+        guardrail_triggered=guardrail_triggered,
+        routing_method="sk-function-calling",
+        classifier_category=category,
+    )
 
 
 @router.get("/{session_id}")
 async def get_session(session_id: str) -> dict:
-    """Get session transcript."""
+    """Return the full session transcript."""
     if session_id not in _sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
     session = _sessions[session_id]
     return {
         "session_id": session_id,
-        "messages": session.messages,
-        "created_at": session.created_at,
-        "updated_at": session.updated_at
+        "messages": [m.model_dump() for m in session.messages],
+        "created_at": session.created_at.isoformat(),
+        "updated_at": session.updated_at.isoformat() if session.updated_at else None,
     }

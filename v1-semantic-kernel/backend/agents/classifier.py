@@ -8,7 +8,7 @@ In Phase 2 (Agent Framework), the Triage agent is a first-class agent with
 zero tools — clean separation of concerns.
 """
 import json
-from anthropic import Anthropic
+from anthropic import AsyncAnthropic
 import os
 
 
@@ -27,7 +27,7 @@ class ClassifierService:
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key:
             raise ValueError("ANTHROPIC_API_KEY not set")
-        self.client = Anthropic(api_key=api_key)
+        self.client = AsyncAnthropic(api_key=api_key)
     
     async def classify(self, question: str) -> dict:
         """
@@ -57,8 +57,8 @@ Respond in JSON:
   "reason": "brief explanation"
 }}"""
         
-        message = self.client.messages.create(
-            model="claude-3-5-haiku-20241022",
+        message = await self.client.messages.create(
+            model="claude-haiku-4-5",
             max_tokens=200,
             messages=[
                 {"role": "user", "content": prompt}
@@ -66,14 +66,27 @@ Respond in JSON:
         )
         
         # Parse response
-        content = message.content[0].text
+        content = message.content[0].text.strip()
+        # Strip markdown code fences if present
+        if content.startswith("```"):
+            content = content.split("```")[1]
+            if content.startswith("json"):
+                content = content[4:]
+            content = content.strip()
         try:
             result = json.loads(content)
             return result
         except json.JSONDecodeError:
-            # Fallback if response isn't valid JSON
+            # Try extracting JSON from the content
+            import re
+            match = re.search(r'\{.*\}', content, re.DOTALL)
+            if match:
+                try:
+                    return json.loads(match.group())
+                except json.JSONDecodeError:
+                    pass
             return {
-                "category": "ESCALATION",
+                "category": "UNKNOWN",
                 "confidence": 0.5,
                 "reason": "Could not parse classifier response"
             }
