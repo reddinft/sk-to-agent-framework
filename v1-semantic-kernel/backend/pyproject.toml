@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "student-tutor-v1-sk"
+version = "0.1.0"
+description = "Student tutor app built with Semantic Kernel (Phase 1 migration snapshot)"
+requires-python = ">=3.12"
+authors = [{name = "Kit", email = "reddinft@users.noreply.github.com"}]
+license = {text = "MIT"}
+dependencies = [
+    "semantic-kernel>=1.27.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "openai>=1.51.0",
+    "anthropic>=0.30.0",
+    "python-dotenv>=1.0.0",
+    "pydantic-settings>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "black>=24.0.0",
+    "ruff>=0.1.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-v --tb=short"

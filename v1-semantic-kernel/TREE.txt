@@ -1,0 +1,111 @@
+v1-semantic-kernel/
+├── 📖 PHASE1_SUMMARY.md               (6KB) START HERE — TL;DR + limitations
+├── 🏗️ ARCHITECTURE.md                 (11KB) Deep dive — components + Phase 2
+├── 📚 README.md                       (7.9KB) Quick start + API docs
+├── ✅ BUILD_STATUS.md                 (9.3KB) Delivery summary
+├── 📋 COMPLETION_CHECKLIST.md         (7KB) Full verification
+├── 📂 backend/
+│   ├── kernel/
+│   │   ├── __init__.py
+│   │   └── setup.py                  — Kernel factory, registers 5 plugins
+│   ├── plugins/                      (5 @kernel_function plugins)
+│   │   ├── __init__.py
+│   │   ├── math_plugin.py
+│   │   ├── history_plugin.py
+│   │   ├── english_plugin.py
+│   │   ├── guardrail_plugin.py       ⚠️ Callable (not always-on) — LIMITATION
+│   │   └── escalation_plugin.py
+│   ├── agents/
+│   │   ├── __init__.py
+│   │   ├── orchestrator.py           ⚠️ All plugins monolithic — LIMITATION
+│   │   └── classifier.py             ⚠️ Outside SK (raw SDK) — LIMITATION
+│   ├── routers/
+│   │   ├── __init__.py
+│   │   ├── session.py                — /session/*, /message endpoints
+│   │   └── health.py                 — /health endpoint
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── cache.py                  ⚠️ Prompt-level only — LIMITATION
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── session.py                — AgentResponse, SessionState
+│   ├── main.py                       — FastAPI entry point
+│   ├── pyproject.toml                — Python 3.12+ dependencies
+│   ├── .env.example
+│   └── Dockerfile                    — Python 3.12 container
+│
+├── 📂 frontend/
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── globals.css
+│   │   ├── page.tsx                  — Landing (SK limitations listed)
+│   │   └── student/
+│   │       └── page.tsx              — Chat UI (shows plugin metadata)
+│   ├── package.json
+│   ├── next.config.ts
+│   ├── tsconfig.json
+│   ├── tailwind.config.ts
+│   ├── postcss.config.js
+│   └── Dockerfile                    — Node 22 container
+│
+├── 🐳 docker-compose.yml             — Backend + frontend services
+├── .env.example                      — API keys template
+├── .gitignore                        — Standard Python/Node ignores
+└── 🚀 TREE.txt                       — This file
+
+═══════════════════════════════════════════════════════════════
+
+FILE STATISTICS:
+  Total: 39 files
+  - Python: 19 files (~1100 lines)
+  - TypeScript/TSX: 5 files (~400 lines)
+  - Config: 7 files
+  - Docs: 5 files (~35KB)
+
+═══════════════════════════════════════════════════════════════
+
+4 LIMITATIONS INTENTIONALLY DEMONSTRATED:
+
+1. ⚠️ No Integrated Triage
+   Location: backend/agents/classifier.py
+   Issue: Outside kernel (raw Anthropic SDK), not idiomatic SK
+   Phase 2: First-class triage agent
+
+2. ⚠️ Orchestrator Accumulates All Plugins
+   Location: backend/agents/orchestrator.py
+   Issue: One agent knows about ALL 5 plugins
+   Phase 2: Each specialist is standalone agent
+
+3. ⚠️ Prompt-Level Caching Only
+   Location: backend/services/cache.py
+   Issue: cache_seed matches exact text only ("2+2" ≠ "2 plus 2")
+   Phase 2: Semantic middleware (embeddings)
+
+4. ⚠️ Guardrail Is Callable, Not Always-On
+   Location: backend/plugins/guardrail_plugin.py
+   Issue: Must be explicitly invoked by orchestrator
+   Phase 2: Always-on middleware
+
+═══════════════════════════════════════════════════════════════
+
+QUICK START:
+
+cd v1-semantic-kernel
+cp .env.example .env
+# Edit .env with your OpenAI + Anthropic keys
+docker-compose up
+→ Backend: http://localhost:8000
+→ Frontend: http://localhost:3000
+
+═══════════════════════════════════════════════════════════════
+
+DOCUMENTATION ENTRY POINTS:
+
+📖 New users:          Start with PHASE1_SUMMARY.md
+🏗️ Developers:        Read ARCHITECTURE.md (deep dive)
+🚀 Quick start:        See README.md
+✅ Verification:       Check COMPLETION_CHECKLIST.md
+
+═══════════════════════════════════════════════════════════════
+
+STATUS: ✅ PHASE 1 COMPLETE — Ready for Phase 2 (Agent Framework)
